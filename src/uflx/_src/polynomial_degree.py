@@ -7,6 +7,7 @@ from math import inf
 from . import nodes
 from .algorithms.scheduler import resolve
 from .linearity import linear_operands, structural_zero
+from .nodes.domains import ambient_dimension
 from .passes.applications import expand_applications
 
 _Degrees = tuple[int | float, ...]
@@ -63,12 +64,12 @@ def _composition(n: int | tuple[int, ...], components: list[_Degrees]) -> _Degre
 def degree(
     expression: nodes.AbstractExpression,
     bounds: Mapping[nodes.Variable, int | tuple[int, ...]],
-    dimension: int,
 ) -> _Degrees | None:
     """Bound the total and directional polynomial degrees of a Cartesian integrand.
 
     The result is a tuple of the total degree followed by one degree per
-    coordinate axis. Supply the number of Cartesian axes as ``dimension``.
+    ambient coordinate axis of the expression domain. Domainless values
+    have only a total degree.
     For each field, supply a total degree (P) or a tuple of independent
     per-axis degrees (Q). For a composed field these describe its own
     coordinates before composition.
@@ -82,7 +83,7 @@ def degree(
 
     >>> from uflx import analysis, calculus, spaces
     >>> x = calculus.coordinate(spaces.euclidean_space(2))
-    >>> analysis.degree(x[0] * x[0] * x[1], {}, 2)
+    >>> analysis.degree(x[0] * x[0] * x[1], {})
     (3, 2, 1)
 
     **Advanced** — Compare cubic P and Q fields in a Poisson integrand.
@@ -92,13 +93,12 @@ def degree(
     >>> V = spaces.function_space("V", D, spaces.euclidean_space())
     >>> u, v = (forms.variable(name, V) for name in "uv")
     >>> energy = calculus.gradient(u) @ calculus.gradient(v)
-    >>> analysis.degree(energy, {u: 3, v: 3}, 2)
+    >>> analysis.degree(energy, {u: 3, v: 3})
     (4, 4, 4)
-    >>> analysis.degree(energy, {u: (3, 3), v: (3, 3)}, 2)
+    >>> analysis.degree(energy, {u: (3, 3), v: (3, 3)})
     (10, 6, 6)
     """
-    if type(dimension) is not int or dimension < 1:
-        raise ValueError("Expected a positive coordinate dimension")
+    dimension = 0 if expression.domain is None else ambient_dimension(expression.domain)
 
     constant = (0,) * (dimension + 1)
     zero = (-inf,) * (dimension + 1)

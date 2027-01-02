@@ -19,25 +19,25 @@ def test_integrand_degrees():
     p = {u: 3, v: 3}
     q = {u: (3, 3), v: (3, 3)}
 
-    assert degree(dx + dy, p, 2) == (4, 4, 4)
-    assert degree(dx, q, 2) == (10, 4, 6)
-    assert degree(dy, q, 2) == (10, 6, 4)
-    assert degree(dx + dy, q, 2) == (10, 6, 6)
-    assert degree(du @ dv, q, 2) == (10, 6, 6)
-    assert degree(du @ dv, p, 2) == (4, 4, 4)
-    assert degree(u * v, p, 2) == (6, 6, 6)
-    assert degree(u * v, {u: (2, 4), v: (2, 4)}, 2) == (12, 4, 8)
-    assert degree(x[0] * x[0] * x[1], {}, 2) == (3, 2, 1)
-    assert degree(u * v, {}, 2) is None
-    assert degree(u / (v + arithmetic.num(1)), p, 2) is None
-    assert degree(u / arithmetic.num(2), p, 2) == (3, 3, 3)
-    assert degree(u / arithmetic.num(0), p, 2) is None
-    assert degree(arithmetic.num(0) * (u * v), {}, 2) == (-inf,) * 3
-    assert degree(u ** arithmetic.num(2), p, 2) == (6, 6, 6)
-    assert degree(arithmetic.logarithm(u), p, 2) is None
-    assert degree(du[0], {u: (0, 3)}, 2) == (-inf,) * 3
-    assert degree(tensors.determinant(tensors.tensor((x, x))), {}, 2) == (2, 2, 2)
-    assert degree(calculus.gradient(du)[0, 0] * calculus.gradient(dv)[0, 0], p, 2) == (2, 2, 2)
+    assert degree(dx + dy, p) == (4, 4, 4)
+    assert degree(dx, q) == (10, 4, 6)
+    assert degree(dy, q) == (10, 6, 4)
+    assert degree(dx + dy, q) == (10, 6, 6)
+    assert degree(du @ dv, q) == (10, 6, 6)
+    assert degree(du @ dv, p) == (4, 4, 4)
+    assert degree(u * v, p) == (6, 6, 6)
+    assert degree(u * v, {u: (2, 4), v: (2, 4)}) == (12, 4, 8)
+    assert degree(x[0] * x[0] * x[1], {}) == (3, 2, 1)
+    assert degree(u * v, {}) is None
+    assert degree(u / (v + arithmetic.num(1)), p) is None
+    assert degree(u / arithmetic.num(2), p) == (3, 3, 3)
+    assert degree(u / arithmetic.num(0), p) is None
+    assert degree(arithmetic.num(0) * (u * v), {}) == (-inf,) * 3
+    assert degree(u ** arithmetic.num(2), p) == (6, 6, 6)
+    assert degree(arithmetic.logarithm(u), p) is None
+    assert degree(du[0], {u: (0, 3)}) == (-inf,) * 3
+    assert degree(tensors.determinant(tensors.tensor((x, x))), {}) == (2, 2, 2)
+    assert degree(calculus.gradient(du)[0, 0] * calculus.gradient(dv)[0, 0], p) == (2, 2, 2)
 
 
 def test_composition_and_change_of_variables():
@@ -50,16 +50,16 @@ def test_composition_and_change_of_variables():
     integral = calculus.integral(p, D)
 
     F = tensors.tensor((X[0] + X[0] * X[0], X[1]))
-    assert degree(forms.compose(p, F), {}, 2) == (5, 4, 1)
-    assert degree(forms.compose(u, F), {u: 3}, 2) == (6, 6, 3)
-    assert degree(forms.compose(u, F), {u: (2, 2)}, 2) == (6, 4, 2)
-    assert degree(geometry.change_variables(integral, F).expression, {}, 2) is None
+    assert degree(forms.compose(p, F), {}) == (5, 4, 1)
+    assert degree(forms.compose(u, F), {u: 3}) == (6, 6, 3)
+    assert degree(forms.compose(u, F), {u: (2, 2)}) == (6, 4, 2)
+    assert degree(geometry.change_variables(integral, F).expression, {}) is None
 
     L = tensors.tensor((X[0] + X[1], X[1]))
-    assert degree(forms.compose(p, L), {}, 2) == (3, 2, 3)
-    assert degree(forms.compose(u, L), {u: 3}, 2) == (3, 3, 3)
-    assert degree(forms.compose(u, L), {u: (2, 2)}, 2) == (4, 2, 4)
-    assert degree(geometry.change_variables(integral, L).expression, {}, 2) == (3, 2, 3)
+    assert degree(forms.compose(p, L), {}) == (3, 2, 3)
+    assert degree(forms.compose(u, L), {u: 3}) == (3, 3, 3)
+    assert degree(forms.compose(u, L), {u: (2, 2)}) == (4, 2, 4)
+    assert degree(geometry.change_variables(integral, L).expression, {}) == (3, 2, 3)
 
 
 def test_degree_on_a_parametrised_curve():
@@ -69,8 +69,8 @@ def test_degree_on_a_parametrised_curve():
     t = calculus.coordinate(spaces.euclidean_space(1))[0]
     curve = tensors.tensor((t, t * t))
 
-    assert degree(forms.compose(u, curve), {u: 3}, 1) == (6, 6)
-    assert degree(forms.compose(u, curve), {u: (2, 3)}, 1) == (8, 8)
+    assert degree(forms.compose(u, curve), {u: 3}) == (6, 6)
+    assert degree(forms.compose(u, curve), {u: (2, 3)}) == (8, 8)
 
 
 def test_degree_of_deep_sum():
@@ -80,15 +80,19 @@ def test_degree_of_deep_sum():
     for _ in range(1200):
         value = value + term
 
-    assert degree(value, {}, 2) == (2, 1, 1)
+    assert degree(value, {}) == (2, 1, 1)
 
 
 def test_invalid_degree_bounds():
     D = domains.domain("D", 2, spaces.euclidean_space(2))
     u = forms.variable("u", spaces.function_space("V", D, spaces.euclidean_space()))
-    with pytest.raises(ValueError, match="positive coordinate dimension"):
-        degree(u, {}, 0)
-
     for invalid in (-1, (2,), (1, -1), True):
         with pytest.raises(ValueError, match="nonnegative"):
-            degree(u, {u: invalid}, 2)
+            degree(u, {u: invalid})
+
+
+def test_degree_infers_ambient_dimension():
+    curve = domains.domain("curve", 1, spaces.euclidean_space(3))
+    x = calculus.coordinate(curve)
+    assert degree(x[2], {}) == (1, 0, 0, 1)
+    assert degree(arithmetic.num(2), {}) == (0,)
