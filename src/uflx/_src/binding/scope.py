@@ -16,7 +16,7 @@ from typing import TypeAlias, TypeVar, cast, final, overload
 from uuid import uuid4
 
 from .. import nodes, types
-from ..algorithms.completion import complete_family, promote
+from ..algorithms.completion import promote
 from ..algorithms.reconstruction import map_construction
 from ..arithmetic import conjugate
 from ..forms import operator, variable
@@ -24,7 +24,7 @@ from ..indices import index
 from ..nodes.arguments import argument_pairs
 from ..nodes.base import construction_field, template
 from ..nodes.forms import entry_space, entry_variable
-from ..nodes.validation import admissible, free_indices_for_entry, merge_indices
+from ..nodes.validation import admissible, free_indices_for_entry
 from ..types import Construction
 
 
@@ -176,13 +176,11 @@ def _apply_operator(binder: nodes.Operator, values: _Inputs) -> nodes.AbstractEx
     """Match grouped arguments before filling the underlying variable slots."""
     from .substitution import fill_slots
 
-    # Completion can introduce binders. Keep retained arguments as ordinary
-    # names until the final operator is closed.
+    # Keep retained arguments as fresh names until the partial operator is closed.
     scope = open_scope(binder) if () in values else binder.canonical
     if len(values) != len(scope.arguments):
         raise ValueError("expected one value per operator argument")
 
-    indices = scope.body.free_indices
     remaining = []
     replacements: dict[nodes.Variable, nodes.AbstractExpression] = {}
 
@@ -199,15 +197,12 @@ def _apply_operator(binder: nodes.Operator, values: _Inputs) -> nodes.AbstractEx
         for member, supplied in argument_pairs(entry, value):
             name = entry_variable(member)
             supplied = promote(name, supplied)
-            indices = merge_indices(indices, supplied.free_indices)
             replacements[name] = (
                 conjugate(supplied) if isinstance(member, nodes.Conjugate) else supplied
             )
 
     body = fill_slots(scope.body, replacements)
     assert isinstance(body, nodes.AbstractExpression)
-
-    body = complete_family(indices, body)
 
     if len(remaining) != 0:
         return operator(body, *remaining)

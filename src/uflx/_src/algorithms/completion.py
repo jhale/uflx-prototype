@@ -72,17 +72,6 @@ def _check_indices(
         raise ValueError("a replacement introduces an index or changes its extent")
 
 
-def complete_family(
-    indices: tuple[tuple[nodes.Index, int | nodes.AbstractExtent], ...],
-    replacement: nodes.AbstractExpression,
-) -> nodes.AbstractExpression:
-    """Restore missing family axes after substitution, including unused arguments."""
-    if indices != replacement.free_indices:
-        _check_indices(indices, replacement.free_indices)
-
-    return _restore_family(indices, replacement)
-
-
 def _restore_family(
     indices: tuple[tuple[nodes.Index, types.Extent], ...],
     replacement: nodes.AbstractExpression,
@@ -90,6 +79,13 @@ def _restore_family(
     """Restore axes after the caller has checked the subset relation."""
     if len(indices) == len(replacement.free_indices):
         return replacement
+
+    if isinstance(replacement, nodes.Operator):
+        # Keep a partial application callable by repeating its body.
+        from ..forms import operator
+
+        body, arguments = replacement.opened
+        return operator(_restore_family(indices, body), *arguments)
 
     if isinstance(replacement, nodes.Zero):
         return zero(

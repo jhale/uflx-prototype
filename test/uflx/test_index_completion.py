@@ -12,11 +12,37 @@ from uflx._src.nodes import Zero
 from uflx.algorithms import rewrite
 from uflx.arithmetic import num
 from uflx.calculus import directional_derivative
-from uflx.forms import variable
-from uflx.passes import apply_derivatives
+from uflx.forms import apply, compose, operator, variable
+from uflx.passes import apply_derivatives, expand_applications
+from uflx.spaces import euclidean_space
 from uflx.tensors import component_tensor, index, index_sum, tensor
 
 from .spaces import space
+
+
+@pytest.mark.parametrize("n", [0, 1, 3])
+def test_unused_argument_repeats_directly_at_the_binder(n):
+    x = variable("x", euclidean_space())
+    a = variable("a", euclidean_space(n))
+    i = index("i")
+    constant = operator(num(2), x)
+    entry = apply(constant, a[i])
+
+    assert expand_applications(entry).free_indices == ((i, n),)
+    assert expand_applications(index_sum(entry, i)) is index_sum(num(2), n)
+    assert expand_applications(component_tensor(entry, i)) is component_tensor(num(2), n)
+
+
+def test_unused_index_survives_partial_application_and_composition():
+    x, y = (variable(name, euclidean_space()) for name in "xy")
+    a = variable("a", euclidean_space(3))
+    i = index("i")
+
+    partial = expand_applications(apply(operator(y, x, y), a[i]))
+    assert partial is operator(component_tensor(y, 3)[i], y)
+
+    composed = compose(operator(num(2), x), operator(a[i] * y, y))
+    assert composed is operator(component_tensor(num(2), 3)[i], y)
 
 
 @pytest.mark.parametrize("kind", ["real", "complex"])
