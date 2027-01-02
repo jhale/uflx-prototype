@@ -25,6 +25,7 @@ from uflx.calculus import coordinate, directional_derivative
 from uflx.domains import domain
 from uflx.extension import binding, bound_body, label, operand, value
 from uflx.forms import apply, operator, variable
+from uflx.optimisation import simplify
 from uflx.passes import apply_derivatives, expand_applications
 from uflx.spaces import conjugate_space, dual_space, euclidean_space
 
@@ -320,6 +321,9 @@ def test_joint_linearity_shares_arguments_and_varies_both_operands():
     V = space("V", None, scalar_type="real")
     u, v = variable("u", V), variable("v", V)
     F = operator(u, u)
+    z = nodes.Zero((), (), (V,), "real")
+    assert simplify(PairSum(z, z)) is z
+    assert simplify(PairSum(F, z)) is PairSum(F, z)
     assert PairSum(F, F).argument_spaces == (V,)
     assert expand_applications(apply(PairSum(F, F), v)) is PairSum(v, v)
     assert apply_derivatives(directional_derivative(PairSum(u, u), u, v)) is PairSum(v, v)
@@ -476,6 +480,8 @@ def test_explicit_application_can_share_arguments_across_independent_linear_fact
     V = euclidean_space()
     u, v, w = (variable(name, V) for name in "uvw")
     F = operator(u, u)
+    z = nodes.Zero((), (), (V,), "real")
+    assert simplify(Diagonal(F, z)) is z
     diagonal = Diagonal(F, F)
     assert diagonal.argument_spaces == (V,)
     assert expand_applications(apply(diagonal, w)) is Diagonal(w, w)

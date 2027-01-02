@@ -20,6 +20,7 @@ from ..algorithms.scheduler import resolve
 from ..algorithms.traversal import canonical_values, fresh_operands, walk_graph
 from ..binding.occurrence import occurs
 from ..binding.scope import instantiate, open_scope
+from ..linearity import has_zero_group, is_zero, linear_operands
 from ..literals import num
 from ..nodes.base import template
 from ..nodes.domains import is_point_domain
@@ -42,10 +43,20 @@ def _local(
     return value_rewriter(rule, normal="uflx.normal." + rule.__name__)(expression)
 
 
-def _zero(value: nodes.AbstractExpression) -> bool:
-    return isinstance(value, nodes.Zero) or (
-        isinstance(value, (nodes.Integer, nodes.Float)) and value.value == 0
-    )
+def _vanishes(node: nodes.AbstractExpression) -> bool:
+    """A multilinear operation vanishes if one whole argument group is zero."""
+    # Keep explicit binders intact, including the operator of a restriction.
+    if node.is_terminal or isinstance(node, nodes.Operator) or node.scalar_type == "boolean":
+        return False
+
+    if isinstance(node, nodes.Division) and is_zero(node.denominator):
+        return False
+
+    if isinstance(node, nodes.Determinant) and isinstance(node.matrix, nodes.Zero):
+        return node.matrix.value_shape[0] != 0
+
+    groups, _ = linear_operands(node)
+    return has_zero_group(groups)
 
 
 def _reconstruct(tensor: nodes.Tensor) -> nodes.AbstractExpression:
@@ -137,25 +148,20 @@ def _simplify(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
     match template(node):
         case nodes.Integral(value, region) if value.domain is None and is_point_domain(region):
             return value
-        case nodes.Sum(a, b) if _zero(a):
+        case nodes.Sum(a, b) if is_zero(a):
             return b
-        case nodes.Sum(a, b) if _zero(b):
+        case nodes.Sum(a, b) if is_zero(b):
             return a
         case nodes.Product(nodes.Integer(1) | nodes.Float(1.0), b):
             return b
         case nodes.Product(a, nodes.Integer(1) | nodes.Float(1.0)):
             return a
-        case nodes.Product(a, b) if _zero(a) or _zero(b):
-            return zero_like(node, node.argument_spaces)
-        case nodes.Division(a, b) if _zero(a) and not _zero(b):
-            return zero_like(node, node.argument_spaces)
-
-        case (
-            nodes.Indexed(a)
-            | nodes.ComponentTensor(opened=(a, _))
-            | nodes.IndexSum(opened=(a, _))
-            | nodes.Gradient(a)
-        ) if _zero(a):
+        # Keep integer table rows intact for exact contraction and fixed indexing.
+        case nodes.Tensor() as table if is_zero(table):
+            return node
+        case nodes.Indexed(nodes.Tensor(), (int(), *_)):
+            return _reduce_tensors(node)
+        case value if _vanishes(value):
             return zero_like(node, node.argument_spaces)
 
         case nodes.IndexSum(opened=(body, _)):
@@ -307,10 +313,10 @@ def _cofactor(
 
 def _fold_pair(node: nodes.Sum) -> nodes.AbstractExpression:
     a, b = node.first, node.second
-    if _zero(a):
+    if is_zero(a):
         return b
 
-    if _zero(b):
+    if is_zero(b):
         return a
 
     if isinstance(a, nodes.Integer | nodes.Float) and isinstance(b, nodes.Integer | nodes.Float):
@@ -505,9 +511,6 @@ def _optimise(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
         ) if A == B and node.domain == x.domain and node.scalar_type == x.scalar_type:
             return x
 
-        case nodes.Tensor(entries) if all(isinstance(x, nodes.Zero) for x in entries):
-            return zero_like(node, node.argument_spaces)
-
         case nodes.Product(nodes.Float(a), y) | nodes.Product(y, nodes.Float(a)) if isinstance(
             y, nodes.Product
         ):
@@ -530,7 +533,7 @@ def _optimise(node: nodes.AbstractExpression) -> nodes.AbstractExpression:
             numerator, scale = factor_measure(x, m)
             return numerator * scale if scale is not None else _simplify(node)
 
-        case nodes.IndexSum(canonical=view) if view.repetitions == () and not _zero(view.body):
+        case nodes.IndexSum(canonical=view) if view.repetitions == () and not is_zero(view.body):
             factors = _factors(view.body, {})
         case _:
             return _simplify(node)

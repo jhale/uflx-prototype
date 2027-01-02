@@ -5,11 +5,66 @@ from collections.abc import Callable
 from functools import cache
 
 from . import nodes
+from .algorithms.traversal import canonical_values
 from .binding.occurrence import occurs_in_values
 from .forms import apply, operator, variable
 from .nodes.arguments import argument_leaves
-from .nodes.structure import expressions_in
+from .nodes.structure import expressions_in, value_operands
 from .passes.applications import expand_applications
+
+
+def is_zero(e: nodes.AbstractExpression) -> bool:
+    """Recognise literal and typed zeros without evaluating an expression."""
+    match e:
+        case nodes.Zero() | nodes.Integer(0) | nodes.Float(0.0):
+            return True
+        case nodes.Tensor():
+            # Literal integer tables retain their entries for exact contractions.
+            return all(
+                isinstance(x, nodes.Tensor) or (isinstance(x, nodes.Integer) and x.value == 0)
+                for x in canonical_values(e)
+            )
+        case nodes.Complex(real, imag):
+            return real.value == imag.value == 0
+        case _:
+            return False
+
+
+def linear_operands(
+    e: nodes.AbstractExpression,
+) -> tuple[tuple[tuple[nodes.AbstractExpression, ...], ...], tuple[nodes.AbstractExpression, ...]]:
+    """Return jointly linear groups and the operands that must stay fixed."""
+    match e:
+        case nodes.Determinant(nodes.Tensor(rows)):
+            return tuple((row,) for row in rows), ()
+        case nodes.Application(nodes.Inverse(A), args):
+            return tuple(map(argument_leaves, args)), (A,)
+        case nodes.Application(
+            nodes.Variable(space=nodes.LinearMapSpace() | nodes.TensorProductSpace()) as op, args
+        ):
+            # Each map slot is linear jointly in its mixed components.
+            return ((op,), *map(argument_leaves, args)), ()
+        case _:
+            pass
+
+    if e.linear_in == ():
+        return (), value_operands(e)
+
+    if e.linear_in == (e.value_fields,):
+        return (value_operands(e),), ()
+
+    operands: dict[object, tuple[nodes.AbstractExpression, ...]] = {
+        field: expressions_in(e, (field,)) for field in e.value_fields
+    }
+    groups = tuple(
+        tuple(x for field in fields for x in operands.pop(field)) for fields in e.linear_in
+    )
+    return groups, tuple(x for values in operands.values() for x in values)
+
+
+def has_zero_group(groups: tuple[tuple[nodes.AbstractExpression, ...], ...]) -> bool:
+    """One zero argument suffices, but every component of that argument must vanish."""
+    return any(group != () and all(map(is_zero, group)) for group in groups)
 
 
 def linear_support(
@@ -18,26 +73,14 @@ def linear_support(
     """Operands in one linear block share slots. Different blocks must be disjoint."""
     # None denotes an identically zero operand. An empty set denotes a
     # coefficient, which need not vanish when the arguments are zero.
-    match e:
-        case nodes.Zero() | nodes.Integer(0) | nodes.Float(0.0):
-            return None
-        case nodes.Application(nodes.Inverse(A), args):
-            groups = tuple(map(argument_leaves, args))
-            fixed = ((A,),)
-        case nodes.Application(
-            nodes.Variable(space=nodes.LinearMapSpace() | nodes.TensorProductSpace()) as op, args
-        ):
-            # Each map slot is linear jointly in its mixed components.
-            groups = ((op,), *map(argument_leaves, args))
-            fixed = ()
-        case _:
-            operands: dict[object, tuple[nodes.AbstractExpression, ...]] = {
-                field: expressions_in(e, (field,)) for field in e.value_fields
-            }
-            groups = tuple(
-                tuple(x for field in fields for x in operands.pop(field)) for fields in e.linear_in
-            )
-            fixed = tuple(operands.values())
+    if is_zero(e):
+        return None
+
+    groups, fixed = linear_operands(e)
+
+    # Check every group before descending into a potentially nonlinear factor.
+    if len(groups) > 1 and has_zero_group(groups):
+        return None
 
     result: set[int] = set()
     for group in groups:
@@ -52,7 +95,7 @@ def linear_support(
 
         result.update(first)
 
-    if any(visit(x) for group in fixed for x in group):
+    if any(visit(x) for x in fixed):
         raise ValueError(f"Nonlinear argument in {type(e).__name__}")
 
     return result
@@ -62,8 +105,8 @@ def check_multilinear(a: nodes.AbstractExpression) -> None:
     """Require one linear dependence on each remaining slot of an operator.
 
     Alternative fields of a mixed argument occupy the same slot.
-    Explicit applications are expanded first. A supplied parameter can
-    enter nonlinearly. The check is conservative for other unlowered operations.
+    Applications and tensor selections are resolved first. A supplied parameter
+    can enter nonlinearly. The check is conservative for other unlowered operations.
 
     **Simple** — The two factors occupy distinct slots.
 
@@ -103,7 +146,9 @@ def check_multilinear(a: nodes.AbstractExpression) -> None:
 
 
 def multilinear_body(a: nodes.Operator) -> nodes.AbstractExpression:
-    """Expand applications inside the existing opening before selecting columns."""
+    """Resolve tensor selections before analysing which arguments each term uses."""
+    from .optimisation.simplification import reduce_tensors
+
     body = expand_applications(a.opened.body)
     arguments = a.opened.slots
     if arguments == ():
@@ -143,24 +188,11 @@ def multilinear_body(a: nodes.Operator) -> nodes.AbstractExpression:
                     raise ValueError("Operator argument in evaluation point")
 
                 return visit(x, conjugated)
-            case nodes.Determinant(nodes.Tensor(rows)):
-                # A directional derivative replaces one row at a time.
-                used: set[int] = set()
-                for row in rows:
-                    active = visit(row, conjugated)
-                    if active is None:
-                        return None
-
-                    if not used.isdisjoint(active):
-                        raise ValueError("Cannot establish multilinearity through determinant rows")
-
-                    used.update(active)
-
-                return used
             case _:
                 return linear_support(e, lambda x: visit(x, conjugated))
 
-    used = visit(body)
+    # Check only the selected components, preserving the expanded body for callers.
+    used = visit(reduce_tensors(body))
     # An identically zero form is linear in every slot.
     if used is not None and len(used) != len(arguments):
         raise ValueError("Unused operator argument")

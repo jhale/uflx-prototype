@@ -4,8 +4,16 @@
 import pytest
 
 from uflx.arithmetic import conditional, less_than, num, zero
+from uflx.calculus import directional_derivative
 from uflx.forms import apply, operator, variable
-from uflx.optimisation import check_multilinear, extract_blocks, group_reductions, simplify
+from uflx.optimisation import (
+    check_multilinear,
+    extract_blocks,
+    group_reductions,
+    optimise,
+    simplify,
+)
+from uflx.passes import apply_derivatives
 from uflx.spaces import dual_space, euclidean_space, tensor_product_space
 from uflx.tensors import component_tensor, determinant, index, index_sum, tensor
 
@@ -81,6 +89,66 @@ def test_zero_branch():
 
     with pytest.raises(ValueError, match="Nonlinear"):
         check_multilinear(operator(conditional(less_than(u, num(0)), u, num(0)), u))
+
+
+def test_check_selected_tensor_entry():
+    u, v = (variable(name, euclidean_space()) for name in "uv")
+    entries = tensor((u, v, u * u))
+    check_multilinear(operator(entries[0], u))
+
+    with pytest.raises(ValueError, match="Unused"):
+        check_multilinear(operator(entries[1], u))
+
+    with pytest.raises(ValueError, match="multilinearity"):
+        check_multilinear(operator(entries[2], u))
+
+    with pytest.raises(ValueError, match="multilinearity"):
+        check_multilinear(operator(entries[index("i")], u))
+
+
+def test_zero_factor_is_independent_of_product_order():
+    u = variable("u", euclidean_space())
+    z = zero((), (), (), "real")
+    for value in (num(0) * (u * u), (u * u) * num(0)):
+        check_multilinear(operator(value, u))
+        assert simplify(value) is z
+
+    undefined = num(0) / num(0)
+    assert simplify(undefined) is undefined
+
+
+def test_zero_requires_both_conditional_branches():
+    u = variable("u", euclidean_space())
+    predicate = less_than(u, num(0))
+    z = zero((), (), (), "real")
+    assert simplify(conditional(predicate, z, num(0))) is z
+    one_branch = conditional(predicate, u, z)
+    assert simplify(one_branch) is one_branch
+
+
+def test_derivative_of_explicit_determinant_rows():
+    u, v, h = (variable(name, euclidean_space(2)) for name in "uvh")
+    value = determinant(tensor((u, v)))
+    derivative = apply_derivatives(directional_derivative(value, u, h))
+    check_multilinear(operator(derivative, h, v))
+    expected = determinant(tensor((h, v)))
+    assert simplify(derivative) is expected
+    assert optimise(derivative) is expected
+
+
+def test_zero_integer_table_preserves_literal_entries():
+    row = tensor((num(0), num(0)))
+    table = tensor((row, row))
+    x = variable("x", euclidean_space())
+    assert simplify(table[0, 1]) is num(0)
+    assert simplify(x * table) is zero((2, 2), (), (), "real")
+
+
+def test_zero_determinant_requires_a_row():
+    z = zero((), (), (), "real")
+    assert simplify(determinant(zero((2, 2), (), (), "real"))) is z
+    empty = determinant(zero((0, 0), (), (), "real"))
+    assert simplify(empty) is empty
 
 
 def test_determinant_rows():
