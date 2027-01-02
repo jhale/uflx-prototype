@@ -25,7 +25,7 @@ from uflx._src.extension import (
 )
 from uflx.algorithms import bottom_up
 from uflx.arithmetic import num
-from uflx.binding import occurs, occurs_in_values, open_scope, value_substitution
+from uflx.binding import occurs, open_scope, value_substitution
 from uflx.calculus import directional_derivative, integral
 from uflx.extension import value as value_field
 from uflx.forms import apply, operator, variable
@@ -405,7 +405,7 @@ def _pullback(
 
     @cache
     def needs_reverse_traversal(node: nodes.AbstractExpression) -> bool:
-        return occurs_in_values(variable, node) and (
+        return occurs(variable, node) and (
             isinstance(node, protocols.SupportsReverseDerivative)
             or any(map(needs_reverse_traversal, value_operands(node)))
         )
@@ -426,7 +426,7 @@ def _pullback(
                 contributions = []
 
                 for slot, operand in enumerate(operands):
-                    if occurs_in_values(variable, operand):
+                    if occurs(variable, operand):
                         bar = node.reverse_derivative(slot, primals, cotangent)
                         contributions.append(reverse(operand, bar))
 
@@ -448,7 +448,7 @@ def _pullback(
         terms: list[nodes.AbstractExpression] = []
 
         for value, factor in (factors, factors[::-1]):
-            if occurs_in_values(variable, value):
+            if occurs(variable, value):
                 factor = at(factor)
                 weight = (
                     _pair(cotangent, factor)

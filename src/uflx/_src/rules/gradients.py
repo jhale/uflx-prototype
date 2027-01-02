@@ -11,7 +11,7 @@ from collections.abc import Callable
 from typing import cast
 
 from .. import nodes, types
-from ..binding.occurrence import occurs_in_values
+from ..binding.occurrence import free_variables
 from ..calculus import gradient, integral
 from ..indices import derived_indices
 from ..literals import zero
@@ -49,7 +49,7 @@ def gradient_remains(f: nodes.AbstractExpression, P: types.SpatialDomain) -> boo
 
         # Only coordinate-dependent restrictions need the tangential projection.
         (x,) = f.operator.bound()
-        return occurs_in_values(x, f.operator.opened.body)
+        return x in free_variables(f.operator.opened.body)
 
     leaf = field_terminal(f) or isinstance(f, nodes.Gradient | nodes.Divergence | nodes.Curl)
     return f.domain is not None and leaf

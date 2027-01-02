@@ -5,7 +5,7 @@ import basix
 import pytest
 
 from uflx import forms, geometry, optimisation, passes, spaces
-from uflx.binding import occurs_in_values, replace
+from uflx.binding import free_variables, replace
 from uflx.calculus import coordinate, integral
 from uflx.domains import domain, facet
 from uflx.forms import operator, variable
@@ -62,7 +62,7 @@ def test_product_trace(lower):
     blocks = optimisation.extract_blocks(evaluated)
     (expr,) = blocks.values()
     assert expr.value_shape == (2, 3)
-    assert occurs_in_values(dofs(coefficient), expr)
+    assert dofs(coefficient) in free_variables(expr)
 
 
 def test_transport_law_applies_to_whole_field():

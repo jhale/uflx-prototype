@@ -14,7 +14,7 @@ from ..algorithms.completion import check_signature, promote, zero_like
 from ..algorithms.rewriting import rewrite
 from ..algorithms.scheduler import resolve_requests
 from ..algorithms.traversal import contains_operation, tensor_requests
-from ..binding.occurrence import occurs_in_values
+from ..binding.occurrence import occurs
 from ..binding.scope import evaluate_metadata, open_scope
 from ..binding.substitution import value_substitution
 from ..derivative_geometry import prepare_derivative_body
@@ -70,10 +70,10 @@ def differentiate_at(
 
     at = value_substitution(points)
 
-    # Block selection and the derivative rule query the same original operands.
+    # Preparation has resolved or rejected dependence through metadata.
     @cache
     def depends(e: nodes.AbstractExpression) -> bool:
-        return any(occurs_in_values(v, e) for v in points)
+        return any(occurs(v, e) for v in points)
 
     def differentiate(
         d: Callable[[nodes.AbstractExpression], nodes.AbstractExpression],
@@ -88,9 +88,7 @@ def differentiate_at(
             out = derivative_of_node(e, at, d, depends)
 
         # A subexpression inside an independent integral keeps its own spatial domain.
-        domain = next(
-            (domain for v, domain in field_domains.items() if occurs_in_values(v, e)), e.domain
-        )
+        domain = next((domain for v, domain in field_domains.items() if occurs(v, e)), e.domain)
 
         return check_signature(e, out, domain, free_indices(e, *supplied))
 

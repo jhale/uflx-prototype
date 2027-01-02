@@ -14,7 +14,7 @@ from ..algorithms.reconstruction import map_values
 from ..algorithms.rewriting import rewrite
 from ..algorithms.scheduler import resolve_requests
 from ..algorithms.traversal import canonical_values, tensor_requests
-from ..binding.occurrence import occurs_in_values
+from ..binding.occurrence import free_variables
 from ..binding.scope import open_scope
 from ..calculus import gradient, restrict
 from ..forms import apply_slots, operator
@@ -65,7 +65,7 @@ def _spatial_partial(
             body, (x,) = open_scope(f.operator)
             assert isinstance(x, nodes.Variable)
             result = differentiate_at(apply_derivatives(body), {x: x}, {x: direction}, {})
-            if occurs_in_values(x, result):
+            if x in free_variables(result):
                 result = restrict(operator(result, x), P)
 
         case nodes.Integral():

@@ -165,7 +165,6 @@ def test_graph_operations_have_distinct_public_and_internal_interfaces():
         "free_variables",
         "occurs",
         "open_scope",
-        "occurs_in_values",
         "replace",
         "value_substitution",
     }

@@ -18,7 +18,7 @@ from uflx._src.binding.locally_nameless import Bound
 from uflx._src.binding.scope import instantiate
 from uflx.algorithms import bottom_up, walk
 from uflx.arithmetic import conjugate, num
-from uflx.binding import occurs, occurs_in_values, open_scope, replace, value_substitution
+from uflx.binding import free_variables, occurs, open_scope, replace, value_substitution
 from uflx.calculus import directional_derivative
 from uflx.forms import apply, operator, variable
 from uflx.nodes import Product
@@ -386,14 +386,14 @@ def test_missing_and_empty_binding_facts_are_distinct():
     assert analysis.cached_free_names(operator(u, u)) == frozenset()
 
 
-def test_occurrence_caches_separate_queries_and_release_targets():
+def test_occurrence_cache_releases_targets():
     assert occurs(V, x)
-    assert not occurs_in_values(V, x)
+    assert free_variables(x) == (x,)
 
     target = variable("temporary-query", V)
     ref = weakref.ref(target)
     assert not occurs(target, x)
-    assert not occurs_in_values(target, x)
+    assert target not in free_variables(x)
 
     del target
     gc.collect()

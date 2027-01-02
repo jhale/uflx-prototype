@@ -5,7 +5,7 @@ import pytest
 from uflx._src.binding.occurrence import occurs_in_metadata
 from uflx._src.nodes.structure import nodes_in, value_operands
 from uflx.arithmetic import conditional, less_than
-from uflx.binding import occurs, occurs_in_values, value_substitution
+from uflx.binding import free_variables, occurs, value_substitution
 from uflx.calculus import coordinate, directional_derivative, gradient
 from uflx.domains import domain
 from uflx.forms import apply, compose, operator, variable
@@ -30,15 +30,15 @@ def test_operand_walk_includes_the_position_but_preserves_types_and_labels():
     assert e.point is a
     assert value_operands(e) == (u, a)
     assert value_operands(e.point) == ()
-    assert occurs(a, e) and occurs_in_values(a, e)
+    assert occurs(a, e) and a in free_variables(e)
     assert not occurs_in_metadata(a, e)
-    assert occurs_in_values(a, e.point)
+    assert a in free_variables(e.point)
     assert value_substitution({a: b})(e.point) is apply(u, b).point
-    assert occurs_in_metadata(plane, e) and not occurs_in_values(plane, e)
+    assert occurs_in_metadata(plane, e) and free_variables(e) == (u, a)
     assert value_substitution({a: b})(e) is apply(u, b)
     assert value_substitution({plane: point})(e) is e
     labelled = variable(("field", a), V)
-    assert not occurs_in_values(a, apply(labelled, b))
+    assert a not in free_variables(apply(labelled, b))
     assert value_substitution({a: b})(apply(labelled, a)) is apply(labelled, b)
 
 
@@ -51,7 +51,7 @@ def test_one_substitution_updates_field_and_position_simultaneously():
 def test_bound_position_is_protected_but_the_derivative_point_is_free():
     e = apply(u, a)
     bound = operator(e, a)
-    assert not occurs_in_values(a, bound)
+    assert a not in free_variables(bound)
     assert value_substitution({a: b})(bound) is bound
     d = directional_derivative(e, a, h, at=a)
     assert value_substitution({a: b})(d) is directional_derivative(e, a, h, at=b)
@@ -62,17 +62,17 @@ def test_index_selection_reaches_a_position_and_preserves_its_binder():
     positions = tensor((a, b))
     location = tensor((positions[i, 0], positions[i, 1]))
     e = apply(u, location)
-    assert occurs_in_values(i, e)
+    assert i in dict(e.free_indices)
     assert value_substitution({i: 0})(e) is apply(u, value_substitution({i: 0})(location))
 
     bound = index_sum(e, i)
-    assert not occurs_in_values(i, bound)
+    assert bound.free_indices == ()
     assert value_substitution({i: 0})(bound) is bound
 
 
 def test_position_is_an_operand_even_when_the_field_is_spatially_constant():
     e = value_substitution({u: Integer(1)})(apply(u, a))
-    assert occurs_in_values(a, e)
+    assert a in free_variables(e)
     assert value_substitution({a: b})(e) is value_substitution({u: Integer(1)})(apply(u, b))
     assert lower(directional_derivative(e, a, h, at=b)) is Zero((), (), (), "real")
     assert (
@@ -140,7 +140,7 @@ def test_position_substitution_avoids_capture_in_an_enclosing_form():
     (fresh,) = result.opened.arguments
     assert fresh != b
     assert result.opened.body is apply(u, b) * fresh[0]
-    assert occurs_in_values(b, result) and not occurs_in_values(fresh, result)
+    assert b in free_variables(result) and fresh not in free_variables(result)
 
 
 def test_tensor_field_preserves_value_axes_and_direction_family():
@@ -160,7 +160,7 @@ def test_factorwise_evaluation_has_zero_velocity_on_the_other_factor():
     def section(g, p):
         return compose(g, tensor((p[0], p[1], coordinate(line)[0])))
 
-    assert occurs_in_values(a, section(f, a))
+    assert a in free_variables(section(f, a))
     assert value_substitution({a: b})(section(f, a)) is section(f, b)
     velocity = tensor((h[0], h[1], Zero((), (), (), "real")))
     expected = section(gradient(f, (plane, line)), b) @ velocity
@@ -224,9 +224,9 @@ def test_zero_family_exposes_indices_and_preserves_argument_spaces():
     i = index("i")
     vectors = euclidean_space(2)
     z = Zero((), ((i, 2),), (vectors,), "real")
-    assert occurs_in_values(i, z)
+    assert z.free_indices == ((i, 2),)
     assert value_substitution({i: 0})(z) is Zero((), (), (vectors,), "real")
-    assert not occurs_in_values(vectors, z)
+    assert free_variables(z) == ()
     assert value_substitution({vectors: euclidean_space(0)})(z) is z
 
 

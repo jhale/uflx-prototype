@@ -6,7 +6,7 @@ from functools import cache
 
 from . import nodes
 from .algorithms.traversal import canonical_values
-from .binding.occurrence import occurs_in_values
+from .binding.occurrence import free_variables
 from .forms import apply, operator, variable
 from .nodes.arguments import argument_leaves
 from .nodes.caching import cached
@@ -201,7 +201,7 @@ def multilinear_body(a: nodes.Operator) -> nodes.AbstractExpression:
 
                 return active
             case nodes.Application(x, point=nodes.AbstractExpression() as point):
-                if any(occurs_in_values(arg, point) for arg in slots):
+                if any(arg in slots for arg in free_variables(point)):
                     raise ValueError("Operator argument in evaluation point")
 
                 return visit(x, conjugated)

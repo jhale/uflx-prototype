@@ -88,9 +88,9 @@ def cache_free_names(node: Base, names: frozenset[Name]) -> None:
     vars(node)["uflx.free_names"] = names
 
 
-def occurrence_cache(node: Base, *, construction: bool) -> WeakKeyDictionary[Base, bool]:
-    """Keep structural and operand queries separate without retaining their targets."""
-    key = "uflx.occurrences" if construction else "uflx.value_occurrences"
+def occurrence_cache(node: Base) -> WeakKeyDictionary[Base, bool]:
+    """Cache construction queries without retaining their targets."""
+    key = "uflx.occurrences"
     memo = cast("WeakKeyDictionary[Base, bool] | None", vars(node).get(key))
 
     if memo is None:

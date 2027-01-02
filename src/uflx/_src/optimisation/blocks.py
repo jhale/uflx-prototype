@@ -8,7 +8,7 @@ from .. import nodes, types
 from ..algorithms.completion import zero_like
 from ..algorithms.reconstruction import map_values
 from ..arithmetic import total
-from ..binding.occurrence import occurs_in_values
+from ..binding.occurrence import free_variables
 from ..binding.substitution import value_substitution
 from ..indices import derived_indices
 from ..linearity import linear_support, multilinear_body, structural_zero
@@ -76,13 +76,13 @@ def extract_blocks(
 
         zeros = {f: zero_like(f, ()) for f in slot}
         projected: dict[tuple[nodes.Variable, ...], nodes.AbstractExpression] = {}
-        for field in slot:
-            project = value_substitution(zeros | {field: columns[field]})
-            for key, expression in partials.items():
-                if not occurs_in_values(field, expression):
+        projections = {f: value_substitution(zeros | {f: columns[f]}) for f in slot}
+        for key, expression in partials.items():
+            for field in free_variables(expression):
+                if field not in projections:
                     continue
 
-                selected = simplify(project(expression))
+                selected = simplify(projections[field](expression))
                 if not structural_zero(selected):
                     projected[(*key, field)] = selected
 

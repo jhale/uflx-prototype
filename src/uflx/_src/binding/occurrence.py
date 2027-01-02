@@ -41,10 +41,13 @@ def free_variables(expression: nodes.AbstractExpression) -> tuple[nodes.Variable
     >>> free_variables(operator(c * v, v)) == (c,)
     True
     """
+    from .locally_nameless import is_bound
+
+    # Canonical slots distinguish bound uses from free variables with the same label.
     return tuple(
         n
-        for n in walk_graph((expression,), lambda n: nodes_in(n, n.operand_fields))
-        if isinstance(n, nodes.Variable) and occurs_in_values(n, expression)
+        for n in walk_graph((expression,), lambda n: nodes_in(template(n), n.operand_fields))
+        if isinstance(n, nodes.Variable) and not is_bound(n)
     )
 
 
@@ -74,39 +77,42 @@ def occurs(target: nodes.Base, node: Construction) -> bool:
     >>> occurs(v, f), occurs(V, f), occurs(u, f)
     (False, True, True)
     """
-    return _occurs(target, node, construction=True)
+    done: dict[tuple[nodes.Base, nodes.Base], bool] = {}
 
+    def visit(
+        query: tuple[nodes.Base, nodes.Base],
+    ) -> Generator[tuple[nodes.Base, nodes.Base], None, bool]:
+        needle, current = query
+        memo = occurrence_cache(current)
+        if needle in memo:
+            return memo[needle]
 
-def occurs_in_values(target: nodes.Base, node: Construction) -> bool:
-    """Check whether a target occurs free in the mathematical operands.
+        found = current == needle
+        if not found:
+            for child in construction_nodes(binding_signature(current)):
+                yield needle, child
+                if done[needle, child]:
+                    found = True
+                    break
 
-    Follow values and evaluation points while holding spaces and domains
-    fixed. Use ``occurs`` to include those spaces and domains in the search.
+        if not found:
+            shadowed = False
+            for name in template(current).bound():
+                yield name, needle
+                if done[name, needle]:
+                    shadowed = True
+                    break
 
-    **Simple** — Distinguish a variable from its space.
+            for child in nodes_in(template(current), _scoped(current, shadowed)):
+                yield needle, child
+                if done[needle, child]:
+                    found = True
+                    break
 
-    >>> from uflx.binding import occurs_in_values
-    >>> from uflx.forms import variable
-    >>> from uflx.spaces import euclidean_space
-    >>> V = euclidean_space()
-    >>> u = variable("u", V)
-    >>> occurs_in_values(u, u * u), occurs_in_values(V, u * u)
-    (True, False)
+        memo[needle] = found
+        return found
 
-    **Advanced** — Detect a dependency on the point where a field is evaluated.
-
-    >>> from uflx.binding import occurs_in_values
-    >>> from uflx.calculus import coordinate
-    >>> from uflx.forms import variable
-    >>> from uflx.forms import apply
-    >>> from uflx.spaces import euclidean_space
-    >>> point, plane = euclidean_space(0), euclidean_space(2)
-    >>> position = variable("position", euclidean_space(2))
-    >>> sample = apply(coordinate(plane), position)
-    >>> occurs_in_values(position, sample)
-    True
-    """
-    return _occurs(target, node, construction=False)
+    return any(resolve((target, child), visit, done) for child in construction_nodes(node))
 
 
 def occurs_in_metadata(target: nodes.Base, node: Construction) -> bool:
@@ -125,7 +131,7 @@ def occurs_in_metadata(target: nodes.Base, node: Construction) -> bool:
         if occurs(target, binding_signature(current)):
             return True
 
-        for field in _scoped(current, current.lexical_fields, bound_in(target, current)):
+        for field in _scoped(current, bound_in(target, current)):
             operand = construction_field(template(current), field)
             if field in current.operand_fields:
                 pending.extend(construction_nodes(operand))
@@ -135,52 +141,10 @@ def occurs_in_metadata(target: nodes.Base, node: Construction) -> bool:
     return False
 
 
-def _occurs(target: nodes.Base, node: Construction, *, construction: bool) -> bool:
-    done: dict[tuple[nodes.Base, nodes.Base], bool] = {}
-
-    def visit(
-        query: tuple[nodes.Base, nodes.Base],
-    ) -> Generator[tuple[nodes.Base, nodes.Base], None, bool]:
-        needle, current = query
-        memo = occurrence_cache(current, construction=construction)
-        if needle in memo:
-            return memo[needle]
-
-        found = current == needle
-        if not found and construction:
-            for child in construction_nodes(binding_signature(current)):
-                yield needle, child
-                if done[needle, child]:
-                    found = True
-                    break
-
-        if not found:
-            shadowed = False
-            for name in template(current).bound():
-                yield name, needle
-                if done[name, needle]:
-                    shadowed = True
-                    break
-
-            fields = current.lexical_fields if construction else current.operand_fields
-            for child in nodes_in(template(current), _scoped(current, fields, shadowed)):
-                yield needle, child
-                if done[needle, child]:
-                    found = True
-                    break
-
-        memo[needle] = found
-        return found
-
-    return any(resolve((target, child), visit, done) for child in construction_nodes(node))
-
-
-def _scoped(
-    node: nodes.Base, fields: tuple[Field[Construction], ...], shadowed: bool
-) -> list[Field[Construction]]:
+def _scoped(node: nodes.Base, shadowed: bool) -> list[Field[Construction]]:
     return [
         field
-        for field in fields
+        for field in node.lexical_fields
         if field not in node.binding_fields and not (shadowed and field in node.scope)
     ]
 

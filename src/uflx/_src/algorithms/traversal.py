@@ -47,7 +47,7 @@ def walk(e: nodes.AbstractExpression) -> Iterator[nodes.AbstractExpression]:
 
     Visit a node before its operands and follow them in declaration order.
     An operator's body is visited even when it contains bound variables. Use
-    ``occurs_in_values`` to check whether a variable is free.
+    ``free_variables`` to check whether a variable is free.
 
     **Simple** — Inspect the order of a sum with a shared operand.
 

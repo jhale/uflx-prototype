@@ -72,7 +72,7 @@ def interpolate(
         return None
 
     result = resolve_reads(a, resolve)
-    if any(binding.occurs_in_values(symbol, result) for symbol in targets):
+    if any(symbol in targets for symbol in binding.free_variables(result)):
         raise ValueError("Interpolation requires a physical cell read")
 
     assert isinstance(result, nodes.Operator)
@@ -115,7 +115,7 @@ def reference_fields(
             bind(coefficient)
 
     result = substitute_fields(body, fields)
-    if any(binding.occurs_in_values(w, result) for w in fields):
+    if any(w in fields for w in binding.free_variables(result)):
         raise ValueError("Unresolved physical field. Change variables before substituting fields.")
 
     return forms.operator(result, *slots)

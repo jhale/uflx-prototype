@@ -12,7 +12,7 @@ import pytest
 from uflx._src.binding.occurrence import occurs_in_metadata
 from uflx._src.nodes import Application
 from uflx.arithmetic import conjugate, num
-from uflx.binding import free_variables, occurs, occurs_in_values, replace
+from uflx.binding import free_variables, occurs, replace
 from uflx.calculus import coordinate, directional_derivative, integral
 from uflx.forms import apply, operator, variable
 from uflx.nodes import Zero
@@ -46,6 +46,13 @@ def test_free_functions_of_an_open_expression():
     assert free_variables(expr) == (v, w)
     assert free_variables(expr) == operator(expr).free_variables
     assert free_variables(operator(expr, v)) == (w,)
+
+
+def test_free_variables_distinguish_bound_and_free_uses_of_the_same_name():
+    inner = operator(u * v, u)
+    expr = apply(inner, w) + u
+    assert free_variables(expr) == (v, w, u)
+    assert free_variables(operator(expr, v, w)) == (u,)
 
 
 def test_slot_order_is_independent_of_names_and_rejects_duplicates():
@@ -232,7 +239,7 @@ def test_geometry_occurrence_and_capture():
     x, y, e = geometry_data()
     assert occurs(x, e)
     assert not occurs_in_metadata(x, e)
-    assert occurs_in_values(x, e)
+    assert x in free_variables(e)
     assert occurs(x, operator(e, y))
     assert not occurs(x, operator(e, x))
     replacement = operator(integral(e * y[0], euclidean_space(1)), y)

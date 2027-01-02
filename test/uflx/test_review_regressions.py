@@ -13,7 +13,7 @@ import pytest
 from uflx._src.nodes import AbstractExpression, Base
 from uflx._src.nodes.structure import nodes_in, value_operands
 from uflx.arithmetic import logarithm
-from uflx.binding import occurs_in_values, value_substitution
+from uflx.binding import free_variables, value_substitution
 from uflx.calculus import coordinate, directional_derivative, gradient
 from uflx.extension import common_operand_domain, label, value
 from uflx.forms import compose, variable
@@ -56,6 +56,7 @@ def test_indirect_selector_connects_summation_axes():
     x = variable("x", euclidean_space(2))
     row = LibraryTerminal("row")[i]
     expr = index_sum(x[i] * A[row, j], i, j)
+    assert free_variables(expr) == (x, A)
     assert optimise(expr) is expr
 
 
@@ -215,10 +216,10 @@ def test_substitution_visits_free_index_inside_gather():
     vector = tensor((Integer(4), Integer(8)))
     expr = vector[table[i]]
 
-    assert occurs_in_values(i, expr)
+    assert i in dict(expr.free_indices)
     selected = value_substitution({i: 0})(expr)
     assert selected is vector[table[0]]
-    assert not occurs_in_values(i, selected)
+    assert selected.free_indices == ()
 
 
 def test_pullback_of_logarithm_on_a_coordinate_domain():
@@ -270,7 +271,7 @@ def test_label_does_not_hide_an_operators_value_operand():
 
     x, y = Integer(1), Integer(2)
     e = TaggedOperation(x, x)
-    assert occurs_in_values(x, e)
+    assert value_operands(e) == (x,)
     result = value_substitution({x: y})(e)
     assert result is TaggedOperation(y, x)
-    assert not occurs_in_values(x, result)
+    assert value_operands(result) == (y,)

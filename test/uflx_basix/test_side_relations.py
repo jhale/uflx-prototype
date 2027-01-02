@@ -10,7 +10,7 @@ import pytest
 
 from uflx._src.nodes import DisjointUnion
 from uflx.arithmetic import num
-from uflx.binding import replace
+from uflx.binding import replace, value_substitution
 from uflx.calculus import coordinate, reference_integral
 from uflx.domains import disjoint_union
 from uflx.geometry import (
@@ -275,7 +275,7 @@ def test_nested_facet_integrals_share_the_first_conormal_measure():
 
 
 def test_reference_facet_in_the_parent_domain_and_its_image_parametrisation():
-    from uflx.binding import occurs_in_values
+    from uflx.algorithms import walk
     from uflx.geometry import reference_topology
     from uflx.passes import expand_pull_backs
 
@@ -289,8 +289,8 @@ def test_reference_facet_in_the_parent_domain_and_its_image_parametrisation():
     assert isinstance(side, Coordinates)
     assert isinstance(image, Coordinates) and image.source is F
     assert image.expression is side.expression
-    assert occurs_in_values(M.expression, side.expression)
-    assert not occurs_in_values(M.expression, image.target)
+    assert M.expression in walk(side.expression)
+    assert value_substitution({M.expression: num(0)})(image.target) is image.target
     assert expand_pull_backs(pull_back(coordinate(M.target), side)) is expand_pull_backs(xf)
 
     with pytest.raises(ValueError):
@@ -328,7 +328,6 @@ def test_composed_coordinates_on_an_oriented_side(slot, orientation):
 def test_composed_side_keeps_runtime_orientation_and_cell_slot_independent():
     import numpy as np
 
-    from uflx.binding import occurs_in_values
     from uflx_extensions.runtime_arrays import runtime_array
 
     K, F, T, M, _, _ = configuration()
@@ -339,6 +338,7 @@ def test_composed_side_keeps_runtime_orientation_and_cell_slot_independent():
 
     assert side.source is F and side.target is M.target
     assert side.free_indices == ((i, 4),)
-    assert occurs_in_values(sides, side.expression)
+    other = runtime_array("other", (4, 2), dtype=np.int32)
+    assert value_substitution({sides: other})(side.expression) is not side.expression
     assert side.expression is pull_back(cell_coordinates(M[1]), edge)
     assert M[1].free_indices == ()
