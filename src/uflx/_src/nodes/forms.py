@@ -6,7 +6,6 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from typing import TYPE_CHECKING, final
 
 import numpy as np
@@ -217,26 +216,6 @@ class Application(AbstractExpression):
                 return point
 
         return None
-
-    def forward_derivative(
-        self,
-        at: Callable[[AbstractExpression], AbstractExpression],
-        d: Callable[[AbstractExpression], AbstractExpression],
-        depends: Callable[[AbstractExpression], bool],
-    ) -> AbstractExpression:
-        """Vary the operator and each dependent argument slot in turn."""
-        from ..arithmetic import total
-        from ..forms import apply_slots
-
-        if (point := self.point) is not None:
-            from ..rules.applications import evaluation_derivative
-
-            return evaluation_derivative(self.operator, point, at, d, depends)
-
-        from ..rules.differentiation import variations
-
-        slots = (self.operator, *self.arguments)
-        return total(apply_slots(v[0], v[1:]) for v in variations(slots, at, d, depends))
 
     @property
     @override

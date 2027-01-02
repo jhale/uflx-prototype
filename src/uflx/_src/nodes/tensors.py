@@ -331,36 +331,6 @@ class Determinant(AbstractExpression):
     def value_shape(self) -> tuple[()]:
         return ()
 
-    def forward_derivative(
-        self,
-        at: Callable[[AbstractExpression], AbstractExpression],
-        d: Callable[[AbstractExpression], AbstractExpression],
-        depends: Callable[[AbstractExpression], bool],
-    ) -> AbstractExpression:
-        from ..algorithms.completion import zero_like
-        from ..arithmetic import total
-        from ..tensors import determinant, tensor
-
-        n = self.matrix.value_shape[0]
-        assert isinstance(n, int)
-
-        if n == 0:
-            return zero_like(self, self.argument_spaces)
-
-        if n == 1:
-            return d(self.matrix)[0, 0]
-
-        if isinstance(self.matrix, Tensor):
-            from ..rules.differentiation import variations
-
-            terms = variations(self.matrix.entries, at, d, depends)
-        else:
-            matrix, change = at(self.matrix), d(self.matrix)
-            rows = tuple(matrix[i] for i in range(n))
-            terms = ((*rows[:i], change[i], *rows[i + 1 :]) for i in range(n))
-
-        return total(determinant(tensor(rows)) for rows in terms)
-
     @property
     @cached
     def scalar_type(self) -> scalar_types.NumericalScalarType:

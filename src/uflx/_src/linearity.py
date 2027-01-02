@@ -30,6 +30,11 @@ def is_zero(e: nodes.AbstractExpression) -> bool:
             return False
 
 
+def application_groups(e: nodes.Application) -> tuple[tuple[nodes.AbstractExpression, ...], ...]:
+    """The operator and each supplied slot, keeping mixed components together."""
+    return ((e.operator,), *map(argument_leaves, e.arguments))
+
+
 def linear_operands(
     e: nodes.AbstractExpression,
 ) -> tuple[tuple[tuple[nodes.AbstractExpression, ...], ...], tuple[nodes.AbstractExpression, ...]]:
@@ -40,10 +45,10 @@ def linear_operands(
         case nodes.Application(nodes.Inverse(A), args):
             return tuple(map(argument_leaves, args)), (A,)
         case nodes.Application(
-            nodes.Variable(space=nodes.LinearMapSpace() | nodes.TensorProductSpace()) as op, args
+            nodes.Variable(space=nodes.LinearMapSpace() | nodes.TensorProductSpace())
         ):
             # Each map slot is linear jointly in its mixed components.
-            return ((op,), *map(argument_leaves, args)), ()
+            return application_groups(e), ()
         case _:
             pass
 
