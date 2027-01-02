@@ -25,7 +25,7 @@ from ..nodes.base import Base, construction_field, template
 from ..nodes.structure import construction_nodes
 from . import analysis
 from .analysis import Name
-from .occurrence import bound_in, occurs
+from .occurrence import occurs
 
 _Bindings: TypeAlias = tuple[tuple[Name, Name], ...]
 _Request: TypeAlias = tuple[Base, _Bindings]
@@ -67,15 +67,13 @@ def bind_indices(root: _T) -> _T:
 
 
 def _inner_bindings(
-    node: Base, names: tuple[Name, ...], outer: _Bindings, done: dict[_Request, Base]
+    node: Base, outer: _Bindings, done: dict[_Request, Base]
 ) -> Generator[_Request, None, _Bindings]:
-    """Retain visible outer names and assign canonical slots in declaration order."""
-    # Unrelated outer declarations must not prevent sharing a common body.
-    inherited = tuple((k, v) for k, v in outer if not bound_in(k, node) and occurs(k, node))
+    """Assign canonical slots in declaration order, with local names taking precedence."""
     level = analysis.height(node) - 1
     local: list[tuple[Name, Name]] = []
 
-    for i, name in enumerate(names):
+    for i, name in enumerate(template(node).bound()):
         label = (Bound(level, i),)
         if isinstance(name, nodes.Index):
             local.append((name, index(label)))
@@ -87,7 +85,8 @@ def _inner_bindings(
         assert isinstance(space, nodes.AbstractSpace)
         local.append((name, variable(label, space)))
 
-    return inherited + tuple(local)
+    # Slot numbers can coincide while repairing binder heights after substitution.
+    return tuple(local) + outer
 
 
 def _close_fields(
@@ -138,18 +137,19 @@ def close(root: _T) -> _T:
             if is_bound(node):
                 raise ValueError("bound slot outside its scope")
 
-        # A previously closed binder can be shared unchanged unless we bind
-        # one of its free names. Include names from spaces and domains here.
-        known = analysis.cached_free_names(node)
-
-        if known is not None and all(name not in known for name, _ in outer):
-            free.update(known)
-            return node
-
-        names = template(node).bound()
         inner = outer
-        if names != ():
-            inner = yield from _inner_bindings(node, names, outer, done)
+        if node.scope != ():
+            # Ignore unrelated outer names so shared bodies reuse the same request.
+            known = analysis.cached_free_names(node)
+            if known is None:
+                outer = tuple((name, target) for name, target in outer if occurs(name, node))
+            else:
+                outer = tuple((name, target) for name, target in outer if name in known)
+                if outer == ():
+                    free.update(known)
+                    return node
+
+            inner = yield from _inner_bindings(node, outer, done)
 
         result = yield from _close_fields(node, outer, inner, done)
         if isinstance(result, Name):

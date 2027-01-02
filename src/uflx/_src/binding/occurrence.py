@@ -121,8 +121,3 @@ def _scoped(node: nodes.Base, shadowed: bool) -> list[Field[Construction]]:
         for field in node.lexical_fields
         if field not in node.binding_fields and not (shadowed and field in node.scope)
     ]
-
-
-def bound_in(target: nodes.Base, node: nodes.Base) -> bool:
-    """Whether the target contains a name bound on entering this scope."""
-    return any(occurs(name, target) for name in template(node).bound())

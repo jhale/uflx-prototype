@@ -241,6 +241,36 @@ def test_shared_expression_in_different_scopes():
     assert instantiate(second, (w,)) is x * w
 
 
+def test_closure_shares_subexpressions_under_unrelated_binders(monkeypatch):
+    close_fields = locally_nameless._close_fields
+    visits = 0
+
+    def counted(*args):
+        nonlocal visits
+        visits += 1
+        return close_fields(*args)
+
+    monkeypatch.setattr(locally_nameless, "_close_fields", counted)
+    u, h = (variable(name, euclidean_space(2)) for name in ("u", "h"))
+
+    def work(depth):
+        root = variable(("shared", depth), V)
+        body = root
+        for _ in range(depth):
+            # Two paths to the same body, with different local argument spaces.
+            left = directional_derivative(body * x, x, y)
+            right = directional_derivative(body * u[0], u, h)
+            body = left + right
+
+        before = visits
+        operator(body, root)
+        return visits - before
+
+    # Keeping every outer binding would double the work at each level.
+    small, large = work(5), work(8)
+    assert 0 < small < large < 5 * small
+
+
 def test_deep_shared_dag():
     expr = x
     for _ in range(1200):
