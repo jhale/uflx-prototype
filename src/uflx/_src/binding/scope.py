@@ -16,7 +16,7 @@ from typing import TypeAlias, TypeVar, cast, final, overload
 from uuid import uuid4
 
 from .. import nodes, types
-from ..algorithms.completion import complete_domain, complete_family, promote
+from ..algorithms.completion import complete_family, promote
 from ..algorithms.reconstruction import map_construction
 from ..arithmetic import conjugate
 from ..forms import operator, variable
@@ -208,9 +208,8 @@ def _apply_operator(binder: nodes.Operator, values: _Inputs) -> nodes.AbstractEx
     assert isinstance(body, nodes.AbstractExpression)
 
     body = complete_family(indices, body)
-    body = complete_domain(binder.domain, body)
 
     if len(remaining) != 0:
-        return operator(body, *remaining, target=binder.target)
+        return operator(body, *remaining)
 
     return body

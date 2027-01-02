@@ -23,11 +23,7 @@ def function_space(
 
 
 def image(E: nodes.Operator) -> nodes.Image:
-    """Declare the range of a unary linear operator.
-
-    The result lives on the domain of E. For a spatially constant
-    expansion, give E an explicit function space as its target.
-    """
+    """Declare the range of a unary linear operator on its body's domain."""
     return nodes.Image(E)
 
 
@@ -44,6 +40,21 @@ def coordinate_space(space: nodes.AbstractSpace) -> nodes.EuclideanSpace:
             raise ValueError(
                 "Expected a Euclidean space or a domain-free image with Euclidean coordinates"
             )
+
+
+def coordinates(space: nodes.Image) -> nodes.Operator:
+    """Recover independent coordinates of a value using its expansion's left inverse.
+
+    The expansion must have independent columns and a fixed Euclidean source.
+    """
+    from .forms import as_operator, inverse_coefficients
+
+    if not isinstance(space, nodes.Image):
+        raise TypeError("Expected the image of a linear expansion")
+
+    source = fixed_shape(coordinate_space(space))
+    target = fixed_shape(euclidean_space(*space.value_shape))
+    return as_operator(inverse_coefficients(space.expansion, source, target), space)
 
 
 def expansion(space: nodes.FunctionSpace | nodes.Image) -> nodes.Operator:

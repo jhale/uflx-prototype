@@ -20,7 +20,9 @@ def test_identity_and_constant_fields():
     assert forms.compose(a, I, I) is a
 
     c = forms.variable("c", R)
-    E = forms.operator(c, c, target=V)
+    x = forms.variable("x", D.ambient)
+    constant = calculus.restrict(forms.operator(c, x), D)
+    E = forms.operator(constant, c)
     P0 = spaces.image(E)
     assert E.domain == D
     assert P0.domain == D
@@ -28,8 +30,18 @@ def test_identity_and_constant_fields():
     assert P0.argument_spaces == ()
     assert forms.compose(a, E, E).argument_spaces == (R, R)
 
+    assert forms.compose(I, E) is E
+    assert forms.compose(E, forms.operator(c, c)) is E
+    assert spaces.image(forms.compose(I, E)) is P0
+
+    integral = forms.operator(calculus.integral(u, D), u)
+    assert forms.compose(forms.compose(integral, I), E) is forms.compose(
+        integral, forms.compose(I, E)
+    )
+    with pytest.raises(ValueError, match="domain"):
+        forms.compose(integral, forms.operator(c, c))
+
     field = forms.apply(E, c)
-    x = forms.variable("x", D.ambient)
     assert field.domain == D
     assert passes.expand_applications(forms.apply(field, x)) is c
     assert isinstance(optimisation.lower_optimised(calculus.gradient(field)), nodes.Zero)
@@ -45,25 +57,60 @@ def test_constant_fields_survive_expansion(dimension):
     R = spaces.euclidean_space()
     V = spaces.function_space("V", D, R)
     u = forms.variable("u", V)
-    x = forms.variable("x", D.ambient)
     c = forms.variable("c", R)
-    E = forms.operator(c, c, target=V)
+    x = forms.variable("x", D.ambient)
+    constant = calculus.restrict(forms.operator(c, x), D)
+    E = forms.operator(constant, c)
 
     field = passes.expand_applications(forms.apply(E, c))
-    assert field is calculus.restrict(forms.operator(c, x), D)
+    assert field is constant
     assert passes.expand_applications(forms.apply(field, x)) is c
     assert isinstance(optimisation.lower_optimised(calculus.gradient(field)), nodes.Zero)
 
     square = forms.operator(u * u, u)
     composed = forms.compose(square, E)
-    expected = calculus.restrict(forms.operator(c * c, x), D)
-    assert passes.expand_applications(forms.apply(composed, c)) is expected
-    assert passes.expand_applications(forms.apply(square, c)) is expected
+    assert passes.expand_applications(forms.apply(composed, c)) is field * field
+
+    with pytest.raises(ValueError, match="domain"):
+        forms.apply(square, c)
 
     product = forms.operator(u * c, u, c)
-    partial = passes.expand_applications(forms.apply(product, c, Placeholder))
+    partial = passes.expand_applications(forms.apply(product, field, Placeholder))
     assert partial.domain == D
-    assert passes.expand_applications(forms.apply(partial, c)) is expected
+    assert passes.expand_applications(forms.apply(partial, c)) is field * c
+
+
+def test_simplifying_a_field_argument_preserves_its_domain():
+    D = domains.domain("D", 1, spaces.euclidean_space(1))
+    V = spaces.function_space("V", D, spaces.euclidean_space())
+    u = forms.variable("u", V)
+    L = forms.variable("L", spaces.dual_space(V))
+    x = forms.variable("x", D.ambient)
+
+    expression = forms.apply(L, u - u + num(1))
+    one = calculus.restrict(forms.operator(num(1), x), D)
+    assert optimisation.lower_optimised(expression) is forms.apply(L, one)
+
+
+def test_composition_preserves_constant_fields_inside_integrals():
+    D = domains.domain("D", 1, spaces.euclidean_space(1))
+    R = spaces.euclidean_space()
+    V = spaces.function_space("V", D, R)
+    u, v = (forms.variable(name, V) for name in "uv")
+    a, b = (forms.variable(name, R) for name in "ab")
+    x = forms.variable("x", D.ambient)
+    E = forms.operator(calculus.restrict(forms.operator(a, x), D), a)
+
+    integral = calculus.integral(u * v, D)
+    separate = forms.operator(integral, u, v)
+    mixed = forms.operator(integral, (u, v))
+    direct = forms.apply(separate, forms.apply(E, a), forms.apply(E, b))
+    expected = passes.expand_applications(direct)
+
+    independent = forms.compose(separate, E, E)
+    grouped = forms.compose(mixed, (E, E))
+    assert passes.expand_applications(forms.apply(independent, a, b)) is expected
+    assert passes.expand_applications(forms.apply(grouped, (a, b))) is expected
 
 
 def test_restricted_polynomials():
@@ -119,10 +166,6 @@ def test_invalid_expansions():
     i = tensors.index("i")
     with pytest.raises(ValueError, match="free indices"):
         spaces.image(forms.operator(u * x[i], u))
-    other = domains.domain("other", 1, spaces.euclidean_space(1))
-    W = spaces.function_space("W", other, R)
-    with pytest.raises(ValueError, match="domain"):
-        forms.operator(u * x[0], u, target=W)
 
 
 def test_domain_free_image():
@@ -135,13 +178,12 @@ def test_domain_free_image():
     assert v.value_shape == (3,)
     assert spaces.expansion(S) is E
 
-    A = forms.operator(v + v, v, target=S)
-    assert tensors.tensor(A).value_shape == (2, 2)
-    assert forms.compose(A, A).target is S
-    B = forms.inverse(A)
-    assert B.target is S
-    assert B.argument_spaces == (S,)
-    assert forms.inverse(B).argument_spaces == (S,)
+    A = forms.operator(v + v, v)
+    C = spaces.coordinates(S)
+    A_hat = forms.compose(C, forms.compose(A, E))
+    assert tensors.tensor(A).value_shape == (3, 2)
+    assert tensors.tensor(A_hat).value_shape == (2, 2)
+    assert forms.inverse(A_hat).argument_spaces == (X,)
 
 
 def test_image_of_a_field_is_distinct_from_a_constant_field():
@@ -150,7 +192,8 @@ def test_image_of_a_field_is_distinct_from_a_constant_field():
     E = forms.operator(c, c)
     D = domains.domain("D", 2, X)
     V = spaces.function_space("V", D, X)
-    constant = spaces.image(forms.operator(c, c, target=V))
+    x = forms.variable("x", D.ambient)
+    constant = spaces.image(forms.operator(calculus.restrict(forms.operator(c, x), D), c))
     assert spaces.image(E).domain is None
     assert constant.domain is D
     assert constant != V
@@ -162,6 +205,3 @@ def test_image_of_a_field_is_distinct_from_a_constant_field():
 
     with pytest.raises(ValueError, match="multilinearity"):
         spaces.image(forms.operator(c @ c, c))
-
-    with pytest.raises(ValueError, match="shape"):
-        forms.operator(c @ c, c, target=spaces.image(E))

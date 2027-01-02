@@ -34,6 +34,16 @@ def coordinate(domain: types.SpatialDomain) -> nodes.AbstractExpression:
     return restrict(operator(x, x), domain)
 
 
+def constant_field(
+    value: nodes.AbstractExpression, domain: types.SpatialDomain
+) -> nodes.AbstractExpression:
+    """Restrict the constant map x ↦ value to the given domain."""
+    from .spaces import euclidean_space
+
+    x = variable(("uflx.constant", domain, value), euclidean_space(*coordinate_shape(domain)))
+    return restrict(operator(value, x), domain)
+
+
 def restrict(
     expression: nodes.AbstractExpression, domain: types.SpatialDomain
 ) -> nodes.AbstractExpression:

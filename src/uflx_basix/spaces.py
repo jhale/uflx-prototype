@@ -37,11 +37,7 @@ def _native_expansion(
     B = variable(("uflx_basix.basis", data), W)
     d = variable("d", spaces.euclidean_space(element.dim, scalar_type=scalar_type))
     i = tensors.index("dof")
-    name = f"{element.cell_type.name} {element.family.name}{element.degree}"
-    target = spaces.function_space(
-        name, domain, spaces.euclidean_space(*element.value_shape, scalar_type=scalar_type)
-    )
-    return forms.operator(tensors.index_sum(d[i] * B[i], i), d, target=target)
+    return forms.operator(tensors.index_sum(d[i] * B[i], i), d)
 
 
 def _basis_data(e: nodes.AbstractExpression) -> BuiltinElement | CustomElement | None:

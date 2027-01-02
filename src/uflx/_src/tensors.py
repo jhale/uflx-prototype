@@ -123,7 +123,7 @@ def tensor(
     value = forms.apply(A, *columns)
     Y = forms.map_target(A)
     if isinstance(Y, nodes.Image) and Y.domain is None:
-        value = forms.apply(forms._coordinates(Y), value)
+        value = forms.apply(spaces.coordinates(Y), value)
 
     return component_tensor(value, *axes)
 

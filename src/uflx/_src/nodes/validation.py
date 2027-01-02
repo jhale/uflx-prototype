@@ -131,8 +131,8 @@ def admissible(
         if member.scalar_type not in ("real", space.scalar_type):
             raise ValueError("argument scalar type does not match")
 
-        if member.domain not in (None, space.domain) and not (
-            pointwise_parameters and isinstance(space, EuclideanSpace)
+        if member.domain != space.domain and not (
+            pointwise_parameters and (isinstance(space, EuclideanSpace) or member.domain is None)
         ):
             raise ValueError("argument domain does not match")
 

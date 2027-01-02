@@ -259,7 +259,7 @@ class Inverse(AbstractExpression):
             x_slots = (Placeholder,) * len(self.target.argument_spaces)
             y_slots = (Placeholder,) * len(y.argument_spaces)
             change = apply(H, *y_slots, apply(B, *x_slots, y))
-            return operator(-apply(B, *x_slots, change), y, target=self.target)
+            return operator(-apply(B, *x_slots, change), y)
 
         matrix = at(self.operand)
         matrix_derivative = d(self.operand)

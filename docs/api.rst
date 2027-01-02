@@ -140,10 +140,20 @@ is the ordinary dot product.
 The space remembers the expansion from six coordinates to a symmetric
 tensor. To recover coordinates UFLx uses the left inverse of the expansion,
 so an unnormalised real basis also works. Its columns must be independent.
-For an explicit operator, declare the result space when its shape alone
-does not determine the coordinates, as in
-``forms.operator(strain + strain, strain, target=S)``. The user is
-responsible for the result belonging to that space.
+An explicit operator returns the components of its expression. To work
+in independent coordinates, compose it with the expansion on the input
+and the coordinate map on the output. The result must lie in the image
+of the expansion.
+
+.. code-block:: python
+
+   A = forms.operator(strain + strain, strain)
+   C = spaces.coordinates(S)
+   A_hat = forms.compose(C, forms.compose(A, expand))
+
+   assert tensors.tensor(A).value_shape == (3, 3, 6)
+   assert tensors.tensor(A_hat).value_shape == (6, 6)
+   assert forms.inverse(A_hat).argument_spaces == (X,)
 
 For a multilinear operator, ``tensors.tensor`` applies the operator to the
 basis of each fixed-size argument. The output coordinate axes
@@ -216,24 +226,27 @@ in two dimensions. Declaring the field leaves its spatial basis open.
    i = tensors.index("i")
 
    field = tensors.index_sum(phi[i] * forms.apply(E, d[i]), i)
-   B = forms.operator(field, d, target=V)
+   B = forms.operator(field, d)
    Vh = spaces.image(B)
    assert Vh.domain is D
    assert spaces.expansion(Vh).argument_spaces == (d.space,)
 
 The image of B is a space of fields with eighteen independent degrees of
-freedom. Its domain comes from the expansion. For a spatially constant
-expression, declare the target to say where the field lives.
+freedom. Its domain comes from the expansion. A constant field is a function
+whose point argument is unused. Restrict it to the domain before binding
+its scalar coefficient. A scalar on its own cannot fill a field slot.
 
 .. code-block:: python
 
-   from uflx import domains, forms, spaces
+   from uflx import calculus, domains, forms, spaces
 
    D = domains.domain("interval", 1, spaces.euclidean_space(1))
    R = spaces.euclidean_space()
    V = spaces.function_space("V", D, R)
    c = forms.variable("c", R)
-   P0 = spaces.image(forms.operator(c, c, target=V))
+   x = forms.variable("x", D.ambient)
+   constant = calculus.restrict(forms.operator(c, x), D)
+   P0 = spaces.image(forms.operator(constant, c))
 
    assert P0.domain is D
    assert spaces.expansion(V).argument_spaces == (V,)
@@ -931,7 +944,9 @@ an integral.
 
    from uflx import arithmetic, optimisation
 
-   volume = forms.apply(dx, arithmetic.num(1))
+   x = forms.variable("x", D.ambient)
+   one = calculus.restrict(forms.operator(arithmetic.num(1), x), D)
+   volume = forms.apply(dx, one)
    body = forms.apply(dx, v * u / volume)
    A = forms.operator(body, dx, v, u)
 

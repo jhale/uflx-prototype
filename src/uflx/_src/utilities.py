@@ -140,9 +140,6 @@ def space_label(space: nodes.AbstractSpace) -> str:
         case nodes.EuclideanSpace():
             return f"EuclideanSpace({', '.join(map(str, space.value_shape))})"
 
-        case nodes.Image(expansion=nodes.Operator(target=nodes.FunctionSpace(label=str(name)))):
-            return f"Image({name})"
-
         case nodes.Image(domain=nodes.Domain(label=str(name))):
             return f"Image(on {name})"
 

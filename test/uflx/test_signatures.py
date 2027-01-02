@@ -217,6 +217,7 @@ def test_spaces_and_forms_have_distinct_public_interfaces():
         "tensor_product_space",
         "dual_space",
         "conjugate_space",
+        "coordinates",
         "expansion",
     }
 

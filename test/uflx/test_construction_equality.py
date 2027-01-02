@@ -50,10 +50,10 @@ def test_rebuild_does_not_discard_identity_changes(first, second):
 def test_embedded_nodes_use_their_interned_identity():
     V = space("opaque-construction", None, scalar_type="real")
     u, v = variable("u", V), variable("v", V)
-    a, b = Operator(u, (u,), ()), Operator(v, (v,), ())
+    a, b = Operator(u, (u,)), Operator(v, (v,))
     assert a is b
     assert construction_equal(("label", a), ("label", b))
-    assert not construction_equal(("label", a), ("label", Operator(u, (v,), ())))
+    assert not construction_equal(("label", a), ("label", Operator(u, (v,))))
 
 
 def test_deep_tuples_use_a_work_stack():

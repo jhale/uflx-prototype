@@ -85,11 +85,11 @@ def core_examples():
     entry = nodes.Indexed(vector, (i,))
     plane = euclidean_space(2)
     point = nodes.Variable("p", plane)
-    x = nodes.Restriction(nodes.Operator(point, (point,), ()), plane)
+    x = nodes.Restriction(nodes.Operator(point, (point,)), plane)
     V = space("V", None, scalar_type="real")
     u = nodes.Variable(("u", two), V)
     v = nodes.Variable("v", V)
-    form = nodes.Operator(u + v, ((u, v),), ())
+    form = nodes.Operator(u + v, ((u, v),))
     predicate = nodes.LessThan(one, two)
 
     yield from (

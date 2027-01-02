@@ -14,6 +14,7 @@ from numpy.typing import ArrayLike
 
 from uflx import nodes, types
 from uflx._src.extension import (
+    constant_field,
     derived_index,
     derived_indices,
     is_point_domain,
@@ -180,7 +181,12 @@ def apply_quadrature(
             raise ValueError("functional does not match the integration domain")
 
         axes = derived_indices("uflx.integrand", (e, Q), len(e.value_shape))
-        value = expand_applications(apply(Q, e.expression[axes]))
+        integrand = e.expression[axes]
+        if integrand.domain is None:
+            # The integral supplies the domain of a constant integrand.
+            integrand = constant_field(integrand, e.integration_domain)
+
+        value = expand_applications(apply(Q, integrand))
         return component_tensor(value, *axes)
 
     return bottom_up(a, sample)

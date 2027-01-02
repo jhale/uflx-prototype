@@ -65,19 +65,17 @@ def operator(
     expression: nodes.AbstractExpression,
     /,
     *arguments: _Parameter,
-    target: nodes.AbstractSpace | tuple[()] = (),
 ) -> nodes.Operator:
     """Bind the given variables in an expression, with one slot per argument.
 
     A tuple declares one mixed slot. Slots inherited from the expression
     come first. The body determines the result and may depend nonlinearly
-    on the arguments. Specify a target when the output shape alone does
-    not identify its coordinate space.
+    on the arguments.
     """
     if not isinstance(expression, nodes.AbstractExpression):
         raise TypeError("expected an expression for the operator body")
 
-    return nodes.Operator(expression, arguments, target)
+    return nodes.Operator(expression, arguments)
 
 
 def as_operator(
@@ -111,13 +109,11 @@ def map_target(A: nodes.AbstractExpression) -> nodes.AbstractSpace:
             return Y
         case nodes.Inverse(target=nodes.AbstractSpace() as Y):
             return Y
-        case nodes.Operator(target=Y) if isinstance(Y, nodes.AbstractSpace):
-            return Y
         case _:
             return euclidean_space(*A.value_shape, scalar_type=numerical_type(A.scalar_type))
 
 
-def _inverse_coefficients(
+def inverse_coefficients(
     A: nodes.AbstractExpression, source: tuple[int, ...], target: tuple[int, ...]
 ) -> nodes.AbstractExpression:
     """Flatten only for inversion, then exchange the two groups of axes."""
@@ -125,16 +121,6 @@ def _inverse_coefficients(
 
     matrix = tensors.reshape(tensors.tensor(A), (prod(target), prod(source)))
     return tensors.reshape(tensors.inverse(matrix), source + target)
-
-
-def _coordinates(Y: nodes.Image) -> nodes.Operator:
-    """Recover coefficients with the left inverse of the expansion."""
-    from . import spaces
-
-    E = spaces.expansion(Y)
-    source = spaces.fixed_shape(spaces.coordinate_space(Y))
-    target = spaces.fixed_shape(spaces.euclidean_space(*Y.value_shape))
-    return as_operator(_inverse_coefficients(E, source, target), Y)
 
 
 def inverse_operator(
@@ -147,14 +133,14 @@ def inverse_operator(
     coordinates = spaces.coordinate_space(Y)
     target = spaces.fixed_shape(coordinates)
 
-    B = as_operator(_inverse_coefficients(A, source, target), coordinates)
+    B = as_operator(inverse_coefficients(A, source, target), coordinates)
     if isinstance(Y, nodes.Image):
-        B = _precompose(B, (_coordinates(Y),))
+        B = _precompose(B, (spaces.coordinates(Y),))
 
     if isinstance(X, nodes.Image):
         y = variable(("uflx.inverse", A), Y)
         value = apply(spaces.expansion(X), apply(B, y))
-        return operator(value, y, target=X)
+        return operator(value, y)
 
     return B
 
@@ -238,7 +224,7 @@ def explicit_operator(op: nodes.AbstractExpression) -> nodes.Operator:
         raise ValueError("Expected a unary operator")
 
     x = variable(("uflx.compose", op), op.argument_spaces[0])
-    return operator(apply(op, x), x, target=map_target(op))
+    return operator(apply(op, x), x)
 
 
 def compose(
@@ -303,4 +289,4 @@ def _precompose(
 
     pairs = tuple(map(opened, operators))
     body = outer.expand_application(tuple(v for v, _ in pairs))
-    return operator(body, *(d for _, d in pairs), target=outer.target)
+    return operator(body, *(d for _, d in pairs))

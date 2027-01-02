@@ -40,18 +40,22 @@ def test_rule_respects_the_declared_integrand_space():
     W = spaces.function_space("W", D, spaces.euclidean_space())
     V = spaces.function_space("V", D, spaces.euclidean_space())
     dx = forms.variable("dx", spaces.dual_space(W))
-    volume = forms.operator(forms.apply(dx, arithmetic.num(1)), dx)
+    x = forms.variable("x", D.ambient)
+    one = calculus.restrict(forms.operator(arithmetic.num(1), x), D)
+    volume = forms.operator(forms.apply(dx, one), dx)
     rule = ([[0.5]], [1.0])
 
     Q = quadrature.discrete_integral(dx.space, rule)
     assert Q.argument_spaces == dx.argument_spaces == (W,)
     assert passes.expand_applications(forms.apply(volume, Q)) == passes.expand_applications(
-        forms.apply(Q, arithmetic.num(1))
+        forms.apply(Q, one)
     )
 
     g = forms.variable("g", W)
     I = forms.operator(calculus.integral(g, D), g)
-    exact = calculus.integral(arithmetic.num(1), D)
+    exact = calculus.integral(one, D)
+    volume_integral = calculus.integral(arithmetic.num(1), D)
+    assert quadrature.apply_quadrature(volume_integral, Q) is quadrature.apply_quadrature(exact, Q)
     assert forms.operator(exact).free_variables == ()
     assert passes.expand_applications(forms.apply(volume, I)) is exact
 
@@ -124,7 +128,8 @@ def test_nonlinear_measure_and_its_variation():
     W = spaces.function_space("W", F, spaces.euclidean_space())
     v, u = (forms.variable(name, W) for name in "vu")
     ds, dt = (forms.variable(name, spaces.dual_space(W)) for name in ("ds", "dt"))
-    one = arithmetic.num(1)
+    x = forms.variable("x", F.ambient)
+    one = calculus.restrict(forms.operator(arithmetic.num(1), x), F)
     length = forms.apply(ds, one)
     f = v * u / length
     body = forms.apply(ds, f)
@@ -147,7 +152,12 @@ def test_constant_integrand_still_checks_the_domain():
     W = spaces.function_space("W", D, spaces.euclidean_space())
     dx = forms.variable("dx", spaces.dual_space(W))
     one = arithmetic.num(1)
-    volume = forms.operator(forms.apply(dx, one), dx)
+    with pytest.raises(ValueError, match="domain"):
+        forms.apply(dx, one)
+
+    x = forms.variable("x", D.ambient)
+    field = calculus.restrict(forms.operator(one, x), D)
+    volume = forms.operator(forms.apply(dx, field), dx)
     q = tensors.index("q")
     points = literals.table([[0.5]])[q]
     g = forms.variable("g", spaces.function_space("W", E, spaces.euclidean_space()))

@@ -13,6 +13,7 @@ to the operations those packages use.
 from .algorithms.completion import promote
 from .algorithms.reconstruction import map_values
 from .algorithms.traversal import walk_graph
+from .calculus import constant_field
 from .derivative_geometry import prepare_derivative_body
 from .indices import derived_index, derived_indices
 from .linearity import multilinear_body
@@ -28,6 +29,7 @@ from .tensors import pack_tensor, reshape
 __all__ = [
     "allowed_in_core_normal_form",
     "argument_leaves",
+    "constant_field",
     "derived_index",
     "derived_indices",
     "expand_application",

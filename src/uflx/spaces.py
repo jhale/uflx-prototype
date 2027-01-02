@@ -11,6 +11,7 @@ Use image to describe a space by a linear expansion.
 
 from ._src.spaces import (
     conjugate_space,
+    coordinates,
     dual_space,
     euclidean_space,
     expansion,
@@ -22,6 +23,7 @@ from ._src.spaces import (
 
 __all__ = [
     "conjugate_space",
+    "coordinates",
     "dual_space",
     "euclidean_space",
     "expansion",

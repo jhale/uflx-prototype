@@ -145,6 +145,24 @@ def rebuild_values(
     arguments: tuple[Construction, ...] | None = None,
 ) -> _Expression:
     """Reuse the node unless one of its value operands changed."""
+    if isinstance(node, nodes.Application) and node.point is None:
+        # A rewrite can cancel the last spatial dependence of a field argument.
+        def replace(child: nodes.AbstractExpression) -> nodes.AbstractExpression:
+            result = done[child]
+            if (
+                result is not child
+                and child.domain is not None
+                and result.domain is None
+                and child.argument_spaces == ()
+            ):
+                from ..calculus import constant_field
+
+                return constant_field(result, child.domain)
+
+            return result
+
+        return map_values(node, replace, arguments=arguments)
+
     if arguments is not None:
         return map_values(node, done.__getitem__, arguments=arguments)
 

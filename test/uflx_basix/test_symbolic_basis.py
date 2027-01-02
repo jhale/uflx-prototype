@@ -183,12 +183,12 @@ def test_symmetric_fields_and_their_discrete_image():
     d = forms.variable("d", spaces.euclidean_space(6, 3))
     i = tensors.index("i")
     field = tensors.index_sum(p.B[i] * forms.apply(E, d[i]), i)
-    B = forms.operator(field, d, target=V)
+    B = forms.operator(field, d)
     Vh = spaces.image(B)
 
     assert Vh.domain == V.domain == p.K
     assert Vh.value_shape == V.value_shape == (2, 2)
-    assert spaces.expansion(Vh).target is V
+    assert spaces.expansion(Vh) is B
 
     stress = forms.variable("stress", Vh)
     assert discretisation.dofs(stress).space == d.space

@@ -215,15 +215,10 @@ def test_mixed_coefficients(triangle):
     assert [isinstance(b, nodes.Zero) for b in blocks.values()] == [False, True, True, False]
 
 
-@pytest.mark.parametrize("named", [False, True])
-def test_coefficient_identity_on_parametrisation(triangle, named):
+def test_coefficient_identity_on_parametrisation(triangle):
     x, P, Q, rule = triangle
     D = domain("D", 2, spaces.euclidean_space(2))
     V = function_space(D, P)
-    if named:
-        field = spaces.function_space("conductivity", D, spaces.euclidean_space())
-        body, (w,) = spaces.expansion(V).opened
-        V = spaces.image(operator(body, w, target=field))
 
     k = variable("k", V)
     h = variable("k", function_space(D, Q))
